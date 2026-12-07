@@ -1,10 +1,12 @@
 # Stage 1: Build Flutter Web
-FROM ghcr.io/cirruslabs/flutter:stable AS build
+FROM ghcr.io/cirruslabs/flutter:latest AS build
 
 WORKDIR /app
 COPY . .
 
+RUN git -C /sdks/flutter fetch --depth 1 origin tag 3.50.2 && git -C /sdks/flutter checkout FETCH_HEAD
 RUN flutter pub get
+RUN [ -f .env ] || echo "# env" > .env
 RUN flutter build web --release
 
 # Stage 2: Serve with Nginx on port 5177

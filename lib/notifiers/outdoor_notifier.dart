@@ -297,10 +297,13 @@ class OutdoorNotifier extends Notifier<OutdoorState> {
 
   String? _authToken;
 
-  String get _baseUrl =>
-      dotenv.env['BASE_URL']?.trim().isNotEmpty == true
-          ? dotenv.env['BASE_URL']!.trim()
-          : 'http://192.168.0.233:8000';
+  String get _baseUrl {
+    final url = dotenv.env['BASE_URL']?.trim() ?? '';
+    if (url.isEmpty) {
+      throw StateError('BASE_URL is not set in .env');
+    }
+    return url;
+  }
 
   String get _tenantId =>
       dotenv.env['TENANT_ID']?.trim().isNotEmpty == true
