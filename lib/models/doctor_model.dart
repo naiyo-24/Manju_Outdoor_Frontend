@@ -43,7 +43,10 @@ class DoctorModel {
     this.diseaseImageUrl,
   });
 
-  factory DoctorModel.fromJson(Map<String, dynamic> json) {
+  factory DoctorModel.fromJson(
+    Map<String, dynamic> json, {
+    String baseUrl = '',
+  }) {
     final name = (json['name'] ?? '').toString();
     final specialty = (json['specialty'] ?? '').toString();
     final qualifications = (json['qualifications'] as List<dynamic>? ?? [])
@@ -74,8 +77,18 @@ class DoctorModel {
       scheduleDayEn: (json['scheduleDayEn'] ?? scheduleDay).toString(),
       scheduleTimeEn: (json['scheduleTimeEn'] ?? scheduleTime).toString(),
       addressEn: (json['addressEn'] ?? address).toString(),
-      imageUrl: json['imageUrl']?.toString(),
-      diseaseImageUrl: json['diseaseImageUrl']?.toString(),
+      imageUrl: _resolveMediaUrl(json['imageUrl']?.toString(), baseUrl),
+      diseaseImageUrl: _resolveMediaUrl(
+        json['diseaseImageUrl']?.toString(),
+        baseUrl,
+      ),
     );
+  }
+
+  static String? _resolveMediaUrl(String? raw, String baseUrl) {
+    if (raw == null || raw.isEmpty) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    if (baseUrl.isEmpty) return raw;
+    return '$baseUrl${raw.startsWith('/') ? raw : '/$raw'}';
   }
 }

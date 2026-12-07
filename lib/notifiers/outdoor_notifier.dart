@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import '../models/clinic_service_model.dart';
@@ -19,6 +20,7 @@ class OutdoorState {
   final bool isAutoRotating;
   final bool isBengali;
   final bool isLabTestBengali;
+  final bool isTickerBengali;
   final DateTime lastSyncedAt;
 
   const OutdoorState({
@@ -34,6 +36,7 @@ class OutdoorState {
     required this.isAutoRotating,
     required this.isBengali,
     required this.isLabTestBengali,
+    required this.isTickerBengali,
     required this.lastSyncedAt,
   });
 
@@ -51,6 +54,7 @@ class OutdoorState {
     bool? isAutoRotating,
     bool? isBengali,
     bool? isLabTestBengali,
+    bool? isTickerBengali,
     DateTime? lastSyncedAt,
   }) {
     return OutdoorState(
@@ -66,6 +70,7 @@ class OutdoorState {
       isAutoRotating: isAutoRotating ?? this.isAutoRotating,
       isBengali: isBengali ?? this.isBengali,
       isLabTestBengali: isLabTestBengali ?? this.isLabTestBengali,
+      isTickerBengali: isTickerBengali ?? this.isTickerBengali,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
     );
   }
@@ -84,6 +89,7 @@ class OutdoorNotifier extends Notifier<OutdoorState> {
       isAutoRotating: true,
       isBengali: false,
       isLabTestBengali: false,
+      isTickerBengali: false,
       lastSyncedAt: DateTime.now(),
       doctors: [
         DoctorModel(
@@ -157,14 +163,14 @@ class OutdoorNotifier extends Notifier<OutdoorState> {
         ),
       ],
       categories: [
-        ClinicCategoryModel(id: '1', title: 'EMERGENCY CARE', icon: Icons.local_hospital_rounded),
-        ClinicCategoryModel(id: '2', title: 'GENERAL MEDICINE', icon: Icons.medical_services_rounded),
-        ClinicCategoryModel(id: '3', title: 'PEDIATRICS', icon: Icons.child_care_rounded),
-        ClinicCategoryModel(id: '4', title: 'CARDIOLOGY', icon: Icons.favorite_rounded),
-        ClinicCategoryModel(id: '5', title: 'ORTHOPEDICS', icon: Icons.accessibility_new_rounded),
-        ClinicCategoryModel(id: '6', title: 'DERMATOLOGY', icon: Icons.face_retouching_natural_rounded),
-        ClinicCategoryModel(id: '7', title: 'DIAGNOSTIC LAB', icon: Icons.biotech_rounded),
-        ClinicCategoryModel(id: '8', title: 'PHARMACY', icon: Icons.local_pharmacy_rounded),
+        ClinicCategoryModel(id: '1', title: 'জরুরি পরিষেবা', titleEn: 'EMERGENCY CARE', icon: Icons.local_hospital_rounded),
+        ClinicCategoryModel(id: '2', title: 'জেনারেল মেডিসিন', titleEn: 'GENERAL MEDICINE', icon: Icons.medical_services_rounded),
+        ClinicCategoryModel(id: '3', title: 'শিশু বিভাগ', titleEn: 'PEDIATRICS', icon: Icons.child_care_rounded),
+        ClinicCategoryModel(id: '4', title: 'হৃদরোগ বিভাগ', titleEn: 'CARDIOLOGY', icon: Icons.favorite_rounded),
+        ClinicCategoryModel(id: '5', title: 'হাড় ও সন্ধি বিভাগ', titleEn: 'ORTHOPEDICS', icon: Icons.accessibility_new_rounded),
+        ClinicCategoryModel(id: '6', title: 'চর্মরোগ বিভাগ', titleEn: 'DERMATOLOGY', icon: Icons.face_retouching_natural_rounded),
+        ClinicCategoryModel(id: '7', title: 'ডায়াগনস্টিক ল্যাব', titleEn: 'DIAGNOSTIC LAB', icon: Icons.biotech_rounded),
+        ClinicCategoryModel(id: '8', title: 'ফার্মেসি', titleEn: 'PHARMACY', icon: Icons.local_pharmacy_rounded),
       ],
       labTests: [
         LabTestModel(
@@ -285,15 +291,68 @@ class OutdoorNotifier extends Notifier<OutdoorState> {
     state = state.copyWith(isAutoRotating: !state.isAutoRotating);
   }
 
-  /// Silently refreshes doctors, categories, and lab tests from 3 separate APIs every 5 minutes.
-  static const String _baseUrl = 'https://api.manjumedicalstores.com/api/outdoor';
+  void toggleTickerLanguage() {
+    state = state.copyWith(isTickerBengali: !state.isTickerBengali);
+  }
 
+  String? _authToken;
+
+  String get _baseUrl =>
+      dotenv.env['BASE_URL']?.trim().isNotEmpty == true
+          ? dotenv.env['BASE_URL']!.trim()
+          : 'http://192.168.0.233:8000';
+
+  String get _tenantId =>
+      dotenv.env['TENANT_ID']?.trim().isNotEmpty == true
+          ? dotenv.env['TENANT_ID']!.trim()
+          : '11111111-1111-1111-1111-111111111111';
+
+  Future<void> _ensureLoggedIn(String base) async {
+    if (_authToken != null && _authToken!.isNotEmpty) return;
+    final email = dotenv.env['ADMIN_EMAIL']?.trim() ?? '';
+    final password = dotenv.env['ADMIN_PASSWORD']?.trim() ?? '';
+    if (email.isEmpty || password.isEmpty) return;
+
+    final res = await http
+        .post(
+          Uri.parse('$base/api/auth/admin-login'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email, 'password': password}),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (res.statusCode == 200) {
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      _authToken = (data['access_token'] ?? data['token'] ?? '').toString();
+    }
+  }
+
+  List<Map<String, dynamic>> _filterByTenant(List<dynamic> raw) {
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .where((e) => e['tenantId'] == null || e['tenantId'] == _tenantId)
+        .toList();
+  }
+
+  /// Silently refreshes doctors, categories, and lab tests from 3 separate APIs.
   Future<void> refreshDoctorsFromBackend() async {
     try {
+      final base = _baseUrl;
+      await _ensureLoggedIn(base);
+      final headers = (_authToken != null && _authToken!.isNotEmpty)
+          ? {'Authorization': 'Bearer $_authToken'}
+          : <String, String>{};
+
       final responses = await Future.wait([
-        http.get(Uri.parse('$_baseUrl/doctors')).timeout(const Duration(seconds: 10)),
-        http.get(Uri.parse('$_baseUrl/categories')).timeout(const Duration(seconds: 10)),
-        http.get(Uri.parse('$_baseUrl/lab-tests')).timeout(const Duration(seconds: 10)),
+        http
+            .get(Uri.parse('$base/api/outdoor/doctors'), headers: headers)
+            .timeout(const Duration(seconds: 10)),
+        http
+            .get(Uri.parse('$base/api/outdoor/categories'), headers: headers)
+            .timeout(const Duration(seconds: 10)),
+        http
+            .get(Uri.parse('$base/api/outdoor/lab-tests'), headers: headers)
+            .timeout(const Duration(seconds: 10)),
       ]);
 
       List<DoctorModel>? fetchedDoctors;
@@ -301,28 +360,28 @@ class OutdoorNotifier extends Notifier<OutdoorState> {
       List<LabTestModel>? fetchedLabTests;
 
       if (responses[0].statusCode == 200) {
-        final raw = jsonDecode(responses[0].body) as List<dynamic>;
+        final raw = _filterByTenant(jsonDecode(responses[0].body) as List<dynamic>);
         if (raw.isNotEmpty) {
           fetchedDoctors = raw
-              .map((e) => DoctorModel.fromJson(e as Map<String, dynamic>))
+              .map((e) => DoctorModel.fromJson(e, baseUrl: base))
               .toList();
         }
       }
 
       if (responses[1].statusCode == 200) {
-        final raw = jsonDecode(responses[1].body) as List<dynamic>;
+        final raw = _filterByTenant(jsonDecode(responses[1].body) as List<dynamic>);
         if (raw.isNotEmpty) {
           fetchedCategories = raw
-              .map((e) => ClinicCategoryModel.fromJson(e as Map<String, dynamic>))
+              .map((e) => ClinicCategoryModel.fromJson(e))
               .toList();
         }
       }
 
       if (responses[2].statusCode == 200) {
-        final raw = jsonDecode(responses[2].body) as List<dynamic>;
+        final raw = _filterByTenant(jsonDecode(responses[2].body) as List<dynamic>);
         if (raw.isNotEmpty) {
           fetchedLabTests = raw
-              .map((e) => LabTestModel.fromJson(e as Map<String, dynamic>))
+              .map((e) => LabTestModel.fromJson(e, baseUrl: base))
               .toList();
         }
       }

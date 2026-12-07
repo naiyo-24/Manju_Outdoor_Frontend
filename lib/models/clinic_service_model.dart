@@ -4,18 +4,22 @@ import 'package:flutter/material.dart';
 class ClinicCategoryModel {
   final String id;
   final String title;
+  final String titleEn;
   final IconData icon;
 
   const ClinicCategoryModel({
     required this.id,
     required this.title,
+    required this.titleEn,
     required this.icon,
   });
 
   factory ClinicCategoryModel.fromJson(Map<String, dynamic> json) {
+    final title = (json['title'] ?? '').toString();
     return ClinicCategoryModel(
       id: (json['id'] ?? '').toString(),
-      title: (json['title'] ?? '').toString(),
+      title: title,
+      titleEn: (json['titleEn'] ?? title).toString(),
       icon: Icons.local_hospital_rounded,
     );
   }
@@ -29,6 +33,7 @@ class LabTestModel {
   final String description;
   final String descriptionEn;
   final String? imageUrl;
+  final String? videoUrl;
   final IconData icon;
 
   const LabTestModel({
@@ -38,10 +43,14 @@ class LabTestModel {
     required this.description,
     required this.descriptionEn,
     this.imageUrl,
+    this.videoUrl,
     required this.icon,
   });
 
-  factory LabTestModel.fromJson(Map<String, dynamic> json) {
+  factory LabTestModel.fromJson(
+    Map<String, dynamic> json, {
+    String baseUrl = '',
+  }) {
     final name = (json['name'] ?? '').toString();
     final description = (json['description'] ?? '').toString();
     return LabTestModel(
@@ -50,9 +59,17 @@ class LabTestModel {
       nameEn: (json['nameEn'] ?? name).toString(),
       description: description,
       descriptionEn: (json['descriptionEn'] ?? description).toString(),
-      imageUrl: json['imageUrl']?.toString(),
+      imageUrl: _resolveMediaUrl(json['imageUrl']?.toString(), baseUrl),
+      videoUrl: _resolveMediaUrl(json['videoUrl']?.toString(), baseUrl),
       icon: Icons.biotech_rounded,
     );
+  }
+
+  static String? _resolveMediaUrl(String? raw, String baseUrl) {
+    if (raw == null || raw.isEmpty) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    if (baseUrl.isEmpty) return raw;
+    return '$baseUrl${raw.startsWith('/') ? raw : '/$raw'}';
   }
 }
 

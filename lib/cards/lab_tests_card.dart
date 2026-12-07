@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 import '../core/theme/colors.dart';
 import '../models/clinic_service_model.dart';
 
@@ -180,7 +181,9 @@ class _LabTestsCardState extends State<LabTestsCard> {
   }
 
   Widget _buildLabTestImage() {
+    final videoUrl = widget.labTest.videoUrl;
     final imageUrl = widget.labTest.imageUrl;
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -192,13 +195,21 @@ class _LabTestsCardState extends State<LabTestsCard> {
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: (imageUrl != null && imageUrl.isNotEmpty)
-          ? Image.network(
-              imageUrl,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => _buildImageFallback(),
+      child: (videoUrl != null && videoUrl.isNotEmpty)
+          ? _LabTestVideoPlayer(
+              key: ValueKey(videoUrl),
+              videoUrl: videoUrl,
+              fallback: _buildImageFallback(),
             )
-          : _buildImageFallback(),
+          : (imageUrl != null && imageUrl.isNotEmpty)
+              ? Image.network(
+                  imageUrl,
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => _buildImageFallback(),
+                )
+              : _buildImageFallback(),
     );
   }
 
@@ -260,6 +271,71 @@ class _LabTestsCardState extends State<LabTestsCard> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Auto-playing, muted, looping video player for Lab Tests media.
+class _LabTestVideoPlayer extends StatefulWidget {
+  final String videoUrl;
+  final Widget fallback;
+
+  const _LabTestVideoPlayer({
+    super.key,
+    required this.videoUrl,
+    required this.fallback,
+  });
+
+  @override
+  State<_LabTestVideoPlayer> createState() => _LabTestVideoPlayerState();
+}
+
+class _LabTestVideoPlayerState extends State<_LabTestVideoPlayer> {
+  late final VideoPlayerController _controller;
+  bool _initialized = false;
+  bool _hasError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
+    _initVideo();
+  }
+
+  Future<void> _initVideo() async {
+    try {
+      await _controller.initialize();
+      await _controller.setVolume(0);
+      await _controller.setLooping(true);
+      await _controller.play();
+      if (mounted) {
+        setState(() => _initialized = true);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _hasError = true);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hasError || !_initialized) {
+      return widget.fallback;
+    }
+    return FittedBox(
+      fit: BoxFit.cover,
+      child: SizedBox(
+        width: _controller.value.size.width,
+        height: _controller.value.size.height,
+        child: VideoPlayer(_controller),
+      ),
     );
   }
 }

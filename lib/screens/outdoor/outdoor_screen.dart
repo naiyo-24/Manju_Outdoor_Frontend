@@ -21,12 +21,18 @@ class OutdoorScreen extends ConsumerStatefulWidget {
 class _OutdoorScreenState extends ConsumerState<OutdoorScreen> {
   Timer? _rotationTimer;
   Timer? _backendSyncTimer;
+  Timer? _tickerLanguageTimer;
   Timer? _introTimer;
   bool _showIntro = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(outdoorProvider.notifier).refreshDoctorsFromBackend();
+    });
+
     _introTimer = Timer(const Duration(seconds: 6), () {
       if (!mounted) return;
       setState(() => _showIntro = false);
@@ -42,6 +48,12 @@ class _OutdoorScreenState extends ConsumerState<OutdoorScreen> {
       }
     });
 
+    // Toggle top & bottom ticker bars between English (1 min) and Bengali (1 min).
+    _tickerLanguageTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted) return;
+      ref.read(outdoorProvider.notifier).toggleTickerLanguage();
+    });
+
     // Silently refresh doctor data from backend every 5 minutes without interrupting TV visuals.
     _backendSyncTimer = Timer.periodic(const Duration(minutes: 5), (_) {
       if (!mounted) return;
@@ -54,6 +66,7 @@ class _OutdoorScreenState extends ConsumerState<OutdoorScreen> {
     _introTimer?.cancel();
     _rotationTimer?.cancel();
     _backendSyncTimer?.cancel();
+    _tickerLanguageTimer?.cancel();
     super.dispose();
   }
 
@@ -63,11 +76,21 @@ class _OutdoorScreenState extends ConsumerState<OutdoorScreen> {
     final notifier = ref.read(outdoorProvider.notifier);
 
     final categoryItems = state.categories
-        .map((c) => TickerItem(label: c.title, icon: c.icon))
+        .map(
+          (c) => TickerItem(
+            label: state.isTickerBengali ? c.title : c.titleEn,
+            icon: c.icon,
+          ),
+        )
         .toList();
 
     final labTestItems = state.labTests
-        .map((t) => TickerItem(label: t.nameEn, icon: t.icon))
+        .map(
+          (t) => TickerItem(
+            label: state.isTickerBengali ? t.name : t.nameEn,
+            icon: t.icon,
+          ),
+        )
         .toList();
 
     return Scaffold(
