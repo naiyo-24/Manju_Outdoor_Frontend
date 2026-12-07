@@ -1,0 +1,7 @@
+services:
+  manju-outdoor-frontend:
+    build: .
+    container_name: manju-outdoor-frontend
+    ports:
+      - "5177:5177"
+    restart: unless-stopped
